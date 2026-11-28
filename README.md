@@ -129,6 +129,29 @@ is local to each server: no shared database schema and no client-facing API chan
 
 **What is live after the last step: v3.0.0 runs on all three servers (server1, server2, server3); v2.0.0 is not served any more.**
 
+### 2.2 Terminal output: tags and history
+
+```text
+$ git tag
+v1.0.0
+v1.1.0
+v2.0.0
+v3.0.0
+
+$ git log --oneline --graph --all
+* 180e84e (experiment) Experiment: note an idea
+* 7c96196 (HEAD -> main, origin/main) Revert "Bug: mode banner inverted (prod shows DEBUG MODE)"
+* cdd18ca Bug: mode banner inverted (prod shows DEBUG MODE)
+* c7593ec 2.3 Observability: Elasticsearch + Kibana, bookride-logs index, queries and dashboard
+* e3cb707 Canary step 2: promoted, all servers run v3.0.0
+* 5bf5fa3 Canary step 1: server1 runs v3.0.0 (1 server out of 3)
+* 40a5cf5 Canary step 0: all servers run v2.0.0
+* b9dcbeb (tag: v3.0.0) v3.0.0: BREAKING CHANGE - photo required (assets/photo.jpg, new key PHOTO_PATH)
+* da66836 (tag: v2.0.0) v2.0.0: BREAKING CHANGE - key DB_URL renamed DATABASE_URL in configuration and code
+* de1dfbc (tag: v1.1.0) v1.1.0: new feature - the app writes one JSON log line when it starts
+* b8c048c (tag: v1.0.0) v1.0.0: first version - configuration by environment (dev, staging, prod)
+```
+
 ## 2.3 Observability: Elasticsearch + Kibana
 
 | File | Role |
@@ -155,3 +178,54 @@ The dashboard opens with the time range 2 to 3 November 2026 (stored in UTC: Kib
 The file of 20 log entries was not provided with the assessment: it was written for this project.
 
 ![Kibana dashboard](screenshots/kibana_dashboard.png)
+
+## 2.4 Rollback and recovery
+
+### Revert of a faulty commit on `main`
+
+The commit `cdd18ca` introduced a bug (the mode banner was inverted: `prod` showed `[DEBUG MODE]`).
+It is undone with `git revert --no-edit HEAD`: a new commit (`7c96196`) applies the opposite change.
+Nothing is rewritten: the bug commit and its undo are both visible.
+
+```text
+$ git log --oneline
+7c96196 (HEAD -> main, origin/main) Revert "Bug: mode banner inverted (prod shows DEBUG MODE)"
+cdd18ca Bug: mode banner inverted (prod shows DEBUG MODE)
+c7593ec 2.3 Observability: Elasticsearch + Kibana, bookride-logs index, queries and dashboard
+e3cb707 Canary step 2: promoted, all servers run v3.0.0
+5bf5fa3 Canary step 1: server1 runs v3.0.0 (1 server out of 3)
+40a5cf5 Canary step 0: all servers run v2.0.0
+b9dcbeb (tag: v3.0.0) v3.0.0: BREAKING CHANGE - photo required (assets/photo.jpg, new key PHOTO_PATH)
+da66836 (tag: v2.0.0) v2.0.0: BREAKING CHANGE - key DB_URL renamed DATABASE_URL in configuration and code
+de1dfbc (tag: v1.1.0) v1.1.0: new feature - the app writes one JSON log line when it starts
+b8c048c (tag: v1.0.0) v1.0.0: first version - configuration by environment (dev, staging, prod)
+```
+
+### Lost commit recovered with the reflog (local branch `experiment`)
+
+On the local branch `experiment` the commit `180e84e` was made, then removed with
+`git reset --hard HEAD~1`. It was no longer in `git log`, but the reflog still showed it,
+and `git reset --hard HEAD@{1}` brought it back.
+
+```text
+$ git reflog
+7c96196 HEAD@{0}: checkout: moving from experiment to main
+180e84e HEAD@{1}: reset: moving to HEAD@{1}
+7c96196 HEAD@{2}: reset: moving to HEAD~1
+180e84e HEAD@{3}: commit: Experiment: note an idea
+7c96196 HEAD@{4}: checkout: moving from main to experiment
+7c96196 HEAD@{5}: revert: Revert "Bug: mode banner inverted (prod shows DEBUG MODE)"
+cdd18ca HEAD@{6}: commit: Bug: mode banner inverted (prod shows DEBUG MODE)
+```
+
+Reading from the bottom: commit of the bug and its revert on `main`, switch to `experiment`,
+commit `180e84e`, hard reset (commit lost), second reset to `180e84e` (commit recovered), back to `main`.
+
+### When to use revert, when reset is acceptable
+
+- `git revert` is used for a commit that is already pushed or shared (for example on `main`): it adds a
+  new commit that undoes the change, so the history stays intact and nobody has to repair their copy.
+- `git reset --hard` moves the branch back and removes commits from its history. It is acceptable only
+  for local commits that were never pushed (a private branch such as `experiment`), where nobody else depends on them.
+- Using reset on a pushed branch would require a forced push and would break the copies of the others.
+- After a mistaken reset the commit is not lost at once: `git reflog` still lists it and `git reset --hard <id>` restores it.
