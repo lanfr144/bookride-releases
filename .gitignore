@@ -1,0 +1,14 @@
+# .gitignore - what must never be pushed
+
+# Secrets: every .env file stays on the machine ...
+.env
+.env.*
+# ... except the template with placeholders
+!.env.example
+
+# Personal configuration overrides (Unit 03): never pushed
+config.local.yaml
+
+# Python cache
+__pycache__/
+*.pyc
