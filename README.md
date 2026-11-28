@@ -104,3 +104,27 @@ $ python app.py     # when assets/photo.jpg is missing
 {"@timestamp": "2026-11-28T17:24:16Z", "service": "bookride", "level": "ERROR", "message": "app_start_failed", "version": "3.0.0", "app_env": "dev", "reason": "photo file not found: assets/photo.jpg (key PHOTO_PATH, environment 'dev')"}
 ERROR: photo file not found: assets/photo.jpg (key PHOTO_PATH, environment 'dev')
 ```
+
+## 2.2 Release strategy: canary (simulated with files)
+
+The three production servers are simulated by three files, as in Unit 04b:
+`servers/server1/version.txt`, `servers/server2/version.txt`, `servers/server3/version.txt`.
+Each file contains the version that the server runs. One commit = one deployment step.
+
+| Step | Commit message | server1 | server2 | server3 |
+|---|---|---|---|---|
+| 0 | `Canary step 0: all servers run v2.0.0` | v2.0.0 | v2.0.0 | v2.0.0 |
+| 1 | `Canary step 1: server1 runs v3.0.0 (1 server out of 3)` | **v3.0.0 (canary)** | v2.0.0 | v2.0.0 |
+| 2 | `Canary step 2: promoted, all servers run v3.0.0` | v3.0.0 | v3.0.0 | v3.0.0 |
+
+Why canary: v3.0.0 is a breaking change (photo required). Only one server receives it first; the two
+others keep v2.0.0. Before the promotion the canary is observed: no `ERROR` / `app_start_failed` line in
+its logs and a normal start with the photo. If the canary shows errors, one `git revert` of step 1 brings
+server1 back to v2.0.0 and no other server is touched.
+
+Limits of the simulation: with three files, the canary is one server out of three (about a third of the
+traffic). In real production the first share would be smaller (5 to 10 %) and increased gradually.
+v2.0.0 and v3.0.0 can run side by side because the breaking change (`PHOTO_PATH`, `assets/photo.jpg`)
+is local to each server: no shared database schema and no client-facing API changes.
+
+**What is live after the last step: v3.0.0 runs on all three servers (server1, server2, server3); v2.0.0 is not served any more.**
