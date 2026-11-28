@@ -128,3 +128,30 @@ v2.0.0 and v3.0.0 can run side by side because the breaking change (`PHOTO_PATH`
 is local to each server: no shared database schema and no client-facing API changes.
 
 **What is live after the last step: v3.0.0 runs on all three servers (server1, server2, server3); v2.0.0 is not served any more.**
+
+## 2.3 Observability: Elasticsearch + Kibana
+
+| File | Role |
+|---|---|
+| `docker-compose.yml` | Elasticsearch 8 (single node, security enabled) + Kibana on the same Docker network. Kibana connects as `kibana_system`, not as `elastic`; a one-shot `setup` job gives this account its password |
+| `.env` / `.env.example` | passwords (`ELASTIC_PASSWORD`, `KIBANA_PASSWORD`) and host ports (`ES_PORT_EXPOSE`, `KIBANA_PORT_EXPOSE`) |
+| `start.sh` | checks `.env` and the ports, starts the stack and waits for the healthchecks; stops everything when the start fails |
+| `bookride_logs.bulk.ndjson` | the 20 log entries (2 and 3 November 2026) |
+| `load_logs.sh` | loads the file into the index `bookride-logs` with the `_bulk` API |
+| `run_queries.sh` | runs the three requests and writes them with their output in `queries.md` |
+| `create_dashboard.sh` + `kibana/bookride-dashboard.ndjson` | data view `bookride-logs` (time field `@timestamp`) and dashboard with two panels: logs per service, logs per level |
+| `screenshots/kibana_dashboard.png` | screenshot of the dashboard |
+
+```bash
+./start.sh               # Elasticsearch + Kibana (first start: 1 to 3 minutes)
+./load_logs.sh           # 20 documents in bookride-logs
+./run_queries.sh         # writes queries.md
+./create_dashboard.sh    # data view + dashboard, then open the printed URL
+docker compose down      # stop (add -v to delete the data)
+```
+
+Kibana: http://localhost:5602 (user `elastic`, password `ELASTIC_PASSWORD` of `.env`).
+The dashboard opens with the time range 2 to 3 November 2026 (stored in UTC: Kibana shows it in local time, 01:00 to 01:00 in CET).
+The file of 20 log entries was not provided with the assessment: it was written for this project.
+
+![Kibana dashboard](screenshots/kibana_dashboard.png)
